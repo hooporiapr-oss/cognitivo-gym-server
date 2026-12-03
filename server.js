@@ -75,7 +75,7 @@ app.use(express.json({ limit: '8kb' }));
    before. A name sitting here unregistered is the same open door as
    a retired one. This line is the second commit of every move, and
    it is the one that gets forgotten. */
-const DOMINIOS = /^https:\/\/(www\.)?hooporia\.mobi$/;
+const DOMINIOS = /^https:\/\/(www\.)?hooporia\.(com|mobi)$/;   // hooporia.com added 3 Dec 2026 (official domain); hooporia.mobi kept while existing players use it
 app.use((req, res, next) => {
   const o = req.headers.origin || '';
   if (DOMINIOS.test(o) || /^https?:\/\/localhost(:\d+)?$/.test(o)) {

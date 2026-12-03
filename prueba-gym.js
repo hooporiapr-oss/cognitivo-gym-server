@@ -378,7 +378,7 @@ console.log('\n6b · And the scale never moves, whoever plays\n');
 console.log('\n7 · The domain list\n');
 {
   const pasa = (o) => DOMINIOS.test(o) || /^https?:\/\/localhost(:\d+)?$/.test(o);
-  for (const o of ['https://hooporia.mobi', 'https://www.hooporia.mobi',
+  for (const o of ['https://hooporia.com', 'https://www.hooporia.com', 'https://hooporia.mobi', 'https://www.hooporia.mobi',
                    'http://localhost:8080']) si(pasa(o), o);
 
   /* THE LIST ONLY EVER HOLDS DOMAINS WE SERVE FROM TODAY.
@@ -401,7 +401,8 @@ console.log('\n7 · The domain list\n');
     ['', 'no origin at all'],
     ['https://hooporia.mobi.attacker.net', 'one that STARTS with ours'],
     ['https://mihooporia.mobi', 'ours with something stuck on the front'],
-    ['https://hooporia.com', 'the .com, which is the retired domain'],
+    ['https://hooporia.com.attacker.net', 'the .com with something stuck on the end'],
+    ['http://hooporia.com', 'the .com without encryption'],
     ['https://cognitivo.digital', 'the domain that lasted one day'],
     ['https://cognitivogym.com', 'and one nobody has registered yet'],
     ['https://cognitivo.com', 'cognitivo with another ending'],
