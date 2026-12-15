@@ -55,8 +55,9 @@ function post(path, body, ip) {
   si(r.status === 400, 'station outside 1-4 refused');
   r = await post('/four/station', { run, token, device: 'd-abcdefghij12', station: 2, score: 2.5 });
   si(r.status === 400, 'non-whole score refused');
-  r = await post('/four/nickname', { run, token, device: 'd-abcdefghij12', nickname: '<b>' });
-  si(r.status === 409 && r.body.error === 'format', 'database refusal passed back (nickname format)');
+  r = await post('/four/nickname', { run, token, device: 'd-abcdefghij12', nickname: 'Ana' });
+  si(r.status === 410 && r.body.error === 'gone', 'name route is closed (410)');
+  si(!llamadas.some(x => x.fn === 'four_nickname'), 'name route never reaches the database');
   let n429 = 0; for (let i = 0; i < 45; i++) { const x = await post('/four/start', { device: 'd-abcdefghij12' }, '9.9.9.9'); if (x.status === 429) n429++; }
   si(n429 > 0, 'per-address handbrake (more than 40 a minute)');
   r = await new Promise((res) => http.get({ port, path: '/four/estado' }, (s) => { let t = ''; s.on('data', (c) => t += c); s.on('end', () => res(JSON.parse(t))); }));

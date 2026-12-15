@@ -5,7 +5,7 @@
    Three routes, all POST, all fire-and-forget for the game:
      POST /four/start      {device, client}                 -> {ok, run, token, tier:1}
      POST /four/station    {run, token, device, station, score}
-     POST /four/nickname   {run, token, device, nickname}
+     POST /four/nickname   CLOSED: always 410 (no names in public play)
 
    What this file does, and only this:
    - turns the browser's random device id into a keyed hash (the raw id is
@@ -104,11 +104,9 @@ module.exports = function montar(app, getBase) {
     return rpc(c, 'four_station', { p_run: c.b.run, p_device_hash: c.dh, p_station: st, p_score: sc }, res);
   });
 
-  app.post('/four/nickname', async (req, res) => {
-    const c = previo(req, res); if (!c || !delRun(c, res)) return;
-    const nick = String(c.b.nickname || '').slice(0, 40);
-    return rpc(c, 'four_nickname', { p_run: c.b.run, p_device_hash: c.dh, p_nickname: nick }, res);
-  });
+  /* Names are not collected in public play: the route is closed. (The database function and the
+     admin "Remove name" tool stay, so any name already stored can still be removed.) */
+  app.post('/four/nickname', (req, res) => res.status(410).json({ ok: false, error: 'gone' }));
 
   app.get('/four/estado', (req, res) => res.json({ ok: true, on: !!(secreto() && getBase()), tier: 1 }));
 };
