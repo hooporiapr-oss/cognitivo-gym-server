@@ -12,6 +12,7 @@ const falsa = { rpc: async (fn, args) => {
   llamadas.push({ fn, args });
   if (fn === 'four_start') return { data: { ok: true, run: '11111111-2222-3333-4444-555555555555', tier: 1 }, error: null };
   if (fn === 'four_station') return { data: { ok: true, station: args.p_station, score: args.p_score, status: 'running' }, error: null };
+  if (fn === 'four_purge') return { data: 0, error: null };
   if (fn === 'four_nickname') return { data: { ok: false, error: 'format' }, error: null };
   return { data: null, error: 'x' };
 } };
@@ -37,9 +38,12 @@ function post(path, body, ip) {
   r = await post('/four/start', { device: 'd-abcdefghij12', client: '<script>THE FOUR</script>' });
   si(r.status === 200 && r.body.run && r.body.token && r.body.tier === 1, 'start returns run id + signed token, tier 1');
   si(r.cors === 'https://hooporia.mobi', 'answers hooporia.mobi (existing domain lock)');
-  const st = llamadas[llamadas.length - 1].args;
+  const st = llamadas.filter((x) => x.fn === 'four_start').pop().args;
   si(st.p_device_hash.length === 64 && !st.p_device_hash.includes('abcdefghij'), 'raw device id never sent to the database (keyed hash)');
-  si(st.p_client === 'scriptTHE FOURscript', 'client label stripped of markup');
+  si(st.p_client === null, 'no client label is stored, whatever the browser sends');
+  si(st.p_ip_hash === null, 'no network-address code is stored');
+  await new Promise((q) => setTimeout(q, 50));
+  si(llamadas.filter((x) => x.fn === 'four_purge').length === 1 && llamadas.find((x) => x.fn === 'four_purge').args.p_days === 90, 'old championship records are purged after 90 days, checked at most hourly');
   const run = r.body.run, token = r.body.token;
   r = await post('/four/station', { run, token, device: 'd-abcdefghij12', station: 1, score: 21 });
   si(r.status === 200 && r.body.ok, 'station with valid token reaches the database');

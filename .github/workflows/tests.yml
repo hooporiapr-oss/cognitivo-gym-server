@@ -43,4 +43,6 @@ jobs:
             psql -v ON_ERROR_STOP=1 -q -d fourtest -f sql/four_tier1.sql
             psql -v ON_ERROR_STOP=1 -q -d fourtest -f sql/test_four_tier1.sql 2>&1 | tee sqltest.log
             ! grep -q "FAIL" sqltest.log
+            psql -v ON_ERROR_STOP=1 -q -d fourtest -f sql/test_four_privacy.sql 2>&1 | tee sqlprivacy.log
+            ! grep -q "FAIL" sqlprivacy.log
           else echo "sql/four_tier1.sql not on this branch yet"; fi
