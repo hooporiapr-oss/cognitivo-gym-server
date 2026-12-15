@@ -1,0 +1,46 @@
+name: Gym server tests
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  tests:
+    name: Gym server tests
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Gym routes (prueba-gym.js)
+        run: node prueba-gym.js
+      - name: THE FOUR routes (prueba-four.js)
+        run: |
+          if [ -f prueba-four.js ]; then node prueba-four.js
+          else echo "prueba-four.js not on this branch yet (arrives with THE FOUR Tier 1)"; fi
+      - name: THE FOUR database rules (sql/test_four_tier1.sql on Postgres 16)
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: ci-only
+        run: |
+          if [ -f sql/four_tier1.sql ]; then
+            psql -v ON_ERROR_STOP=1 -qc "create database fourtest"
+            psql -v ON_ERROR_STOP=1 -q -d fourtest -f sql/test_env_local.sql
+            psql -v ON_ERROR_STOP=1 -q -d fourtest -f sql/four_tier1.sql
+            psql -v ON_ERROR_STOP=1 -q -d fourtest -f sql/test_four_tier1.sql 2>&1 | tee sqltest.log
+            ! grep -q "FAIL" sqltest.log
+          else echo "sql/four_tier1.sql not on this branch yet"; fi
