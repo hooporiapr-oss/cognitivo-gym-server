@@ -402,6 +402,9 @@ app.post('/tablero', async (req, res) => {
 });
 
 // ── Health ────────────────────────────────────────────────────────
+/* THE FOUR · Tier 1 practice rankings (four.js). Off unless FOUR_SECRET is set. */
+require('./four')(app, () => base);
+
 app.get('/', (req, res) =>
   res.send('Cognitivo Gym server — scores for the four games. No names and no money.'));
 

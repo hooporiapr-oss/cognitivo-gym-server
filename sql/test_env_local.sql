@@ -1,0 +1,10 @@
+create extension if not exists pgcrypto;
+do $$ begin create role anon nologin; exception when others then null; end $$;
+do $$ begin create role authenticated nologin; exception when others then null; end $$;
+do $$ begin create role service_role nologin bypassrls; exception when others then null; end $$;
+grant usage on schema public to anon, authenticated, service_role;
+create schema auth; grant usage on schema auth to anon, authenticated, service_role;
+create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claims', true),''),'{}')::jsonb $$;
+create table app_admins(email text not null, added_at timestamptz default now());
+insert into app_admins(email) values ('owner@example.test');
+create or replace function public.is_admin() returns boolean language sql stable security definer as $function$ select exists ( select 1 from app_admins where lower(email) = lower(coalesce(auth.jwt() ->> 'email', '')) ); $function$;
