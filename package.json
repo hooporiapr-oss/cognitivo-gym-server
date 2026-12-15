@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "start": "node server.js",
-    "prueba": "node prueba-gym.js"
+    "prueba": "node prueba-gym.js",
+    "prueba-four": "node prueba-four.js"
   },
   "dependencies": {
     "express": "^4.19.2",
