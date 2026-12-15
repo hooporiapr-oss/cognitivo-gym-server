@@ -129,6 +129,26 @@ begin
   return jsonb_build_object('ok', true, 'station', p_station, 'score', p_score, 'status', 'running');
 end $$;
 
+-- ── PURE PLAY CODE: nickname filter (zero toxicity) ──
+-- Normalises look-alike spellings (0→o, 1→i, 3→e, 4→a, 5→s, 7→t, @→a, $→s, ñ→n), drops
+-- separators, collapses repeated letters, then refuses names containing offensive,
+-- bullying, hateful, sexual or violent terms (English and Spanish). Admins can also remove
+-- any nickname (four_admin_nickname). The list is maintained here, in one place.
+create or replace function public.four_nickname_ok(p text) returns boolean language sql immutable as $$
+  with n as (
+    select regexp_replace(regexp_replace(translate(lower(coalesce(p, '')), '013457@$!ñáéíóúü', 'oieastasinaeiouu'),
+                          '[^a-z]', '', 'g'), '(.)\1+', '\1', 'g') as t
+  )
+  select not exists (
+    select 1 from n, unnest(array[
+      'fuck','fuk','fck','shit','bitch','cunt','dick','cock','pusy','penis','porn','sex','tits','bobs','whor','slut',
+      'bastard','nigr','niga','niger','fagot','fag','retard','nazi','hitler','rapist','raping','molest','pedo',
+      'kys','kilyou','kilself','murder','terorist','suicid','idiot','stupid','moron','loser','dumbas','ugly',
+      'puta','puto','pendej','cabron','mierda','joder','verga','bicho','mamao','mamabicho','perra','zora','maric',
+      'cono','carajo','estupid','idiota','imbecil','asesin','matarte','muerete','tematare','gordo','feo','nazi'
+    ]) w where n.t like '%' || w || '%'
+  ) $$;
+
 -- ── Optional nickname, once, on a finished run (server only) ──
 create or replace function public.four_nickname(p_run uuid, p_device_hash text, p_nickname text)
  returns jsonb language plpgsql security definer set search_path to 'public' as $$
@@ -138,10 +158,12 @@ begin
   if lower(regexp_replace(nick, '[^A-Za-z0-9]', '', 'g')) ~ '(admin|gostar|hooporia|official|oficial|moderator|staff|support|soporte)' then
     return jsonb_build_object('ok', false, 'error', 'reserved');
   end if;
+  if not public.four_nickname_ok(nick) then return jsonb_build_object('ok', false, 'error', 'blocked'); end if;
   select * into run from four_runs where run_id = p_run for update;
   if not found or run.device_hash <> p_device_hash then return jsonb_build_object('ok', false, 'error', 'run'); end if;
   if run.status not in ('complete', 'flagged') then return jsonb_build_object('ok', false, 'error', 'unfinished'); end if;
   if run.nickname is not null then return jsonb_build_object('ok', false, 'error', 'set'); end if;
+  if 'nickname-removed' = any(run.flags) then return jsonb_build_object('ok', false, 'error', 'removed'); end if;
   update four_runs set nickname = nick where run_id = p_run;
   return jsonb_build_object('ok', true, 'nickname', nick);
 end $$;
@@ -201,20 +223,32 @@ begin
   return jsonb_build_object('ok', found);
 end $$;
 
+-- Moderation: remove a nickname (the run then shows PLAYER-XXXX and cannot be renamed)
+create or replace function public.four_admin_nickname(p_run uuid)
+ returns jsonb language plpgsql security definer set search_path to 'public' as $$
+begin
+  if not coalesce(public.is_admin(), false) then raise exception 'not authorized' using errcode = '42501'; end if;
+  update four_runs set nickname = null, reviewed_at = now(),
+         flags = case when 'nickname-removed' = any(flags) then flags else flags || '{nickname-removed}'::text[] end
+   where run_id = p_run;
+  return jsonb_build_object('ok', found);
+end $$;
+
 -- ── Who may call what ──
 revoke all on function public.four_rules(), public.four_start(text, text, text), public.four_station(uuid, text, int, int),
   public.four_nickname(uuid, text, text), public.four_leaderboard(text, int), public.four_admin_runs(timestamptz, timestamptz, text),
-  public.four_admin_review(uuid, text) from public, anon, authenticated;
+  public.four_admin_review(uuid, text), public.four_admin_nickname(uuid), public.four_nickname_ok(text) from public, anon, authenticated;
 grant execute on function public.four_start(text, text, text), public.four_station(uuid, text, int, int),
   public.four_nickname(uuid, text, text), public.four_rules() to service_role;
 grant execute on function public.four_leaderboard(text, int) to anon, authenticated, service_role;
-grant execute on function public.four_admin_runs(timestamptz, timestamptz, text), public.four_admin_review(uuid, text) to authenticated, service_role;
+grant execute on function public.four_admin_runs(timestamptz, timestamptz, text), public.four_admin_review(uuid, text), public.four_admin_nickname(uuid) to authenticated, service_role;
+grant execute on function public.four_nickname_ok(text) to service_role;
 
 commit;
 
 -- ═══ ROLLBACK (removes only what this file created; run only if no results need keeping) ═══
 -- begin;
--- drop function if exists public.four_admin_review(uuid, text), public.four_admin_runs(timestamptz, timestamptz, text),
+-- drop function if exists public.four_admin_nickname(uuid), public.four_nickname_ok(text), public.four_admin_review(uuid, text), public.four_admin_runs(timestamptz, timestamptz, text),
 --   public.four_leaderboard(text, int), public.four_nickname(uuid, text, text), public.four_station(uuid, text, int, int),
 --   public.four_start(text, text, text), public.four_rules();
 -- drop table if exists public.four_station_scores, public.four_runs;

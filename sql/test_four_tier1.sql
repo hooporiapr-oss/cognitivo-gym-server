@@ -42,6 +42,10 @@ begin
   perform pg_temp.ok((four_nickname(r2, d2, 'Admin1')->>'error') = 'reserved', 'reserved nickname refused');
   perform pg_temp.ok((four_nickname(r2, d2, '<b>x')->>'error') = 'format', 'nickname with markup refused');
   perform pg_temp.ok((four_nickname(r2, d, 'Thief')->>'error') = 'run', 'nickname only from the run''s own device');
+  perform pg_temp.ok((four_nickname(r2, d2, 'L0s3r')->>'error') = 'blocked', 'bullying nickname in disguise refused (L0s3r)');
+  perform pg_temp.ok((four_nickname(r2, d2, 'p.u.t.o 1')->>'error') = 'blocked', 'Spanish insult with separators refused');
+  perform pg_temp.ok((four_nickname(r2, d2, 'Kilyou99')->>'error') = 'blocked', 'violent nickname refused');
+  perform pg_temp.ok(four_nickname_ok('Clutch PR') and four_nickname_ok('Shooter 23') and four_nickname_ok('La Bala'), 'clean basketball names accepted');
   perform pg_temp.ok((four_nickname(r2, d2, 'Clutch PR')->>'ok')::bool, 'nickname set');
   perform pg_temp.ok((four_nickname(r2, d2, 'Again')->>'error') = 'set', 'nickname set only once');
   -- 9 rate limit
@@ -64,6 +68,12 @@ reset role; set request.jwt.claims = '{"email":"owner@example.test"}'; set role 
 select pg_temp.ok((select count(*) from four_admin_runs()) >= 5, 'admin report lists runs');
 select pg_temp.ok((select s1 from four_admin_runs(null,null,'flagged') limit 1) is not null, 'admin report shows station scores and flagged filter');
 select pg_temp.ok((select (four_admin_review(run_id,'complete')->>'ok')::bool from four_admin_runs(null,null,'flagged') limit 1), 'admin can clear a flagged run after review');
+select pg_temp.ok((select (four_admin_nickname(run_id)->>'ok')::bool from four_admin_runs() where nickname = 'Clutch PR' limit 1), 'admin can remove a nickname');
+reset role;
+select pg_temp.ok((select nickname is null and 'nickname-removed' = any(flags) from four_runs where flags @> '{nickname-removed}' limit 1), 'removed nickname is gone and marked');
+select pg_temp.ok((four_nickname((select run_id from four_runs where flags @> '{nickname-removed}' limit 1), repeat('b',64), 'NewName')->>'error') = 'removed', 'a run whose name was removed cannot be renamed');
+set request.jwt.claims = '{"email":"owner@example.test"}'; set role authenticated;
 reset role; set role anon;
 select pg_temp.ok((select count(*) from four_leaderboard('all')) = 2, 'reviewed run now appears on the board');
+select pg_temp.ok((select count(*) from four_leaderboard('all') where name like 'PLAYER-%') = 2, 'after removal the board shows PLAYER-XXXX, never the removed name');
 reset role;
