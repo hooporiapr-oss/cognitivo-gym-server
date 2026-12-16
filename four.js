@@ -5,11 +5,11 @@
    Three routes, all POST, all fire-and-forget for the game:
      POST /four/start      {device, client}                 -> {ok, run, token, tier:1}
      POST /four/station    {run, token, device, station, score}
-     POST /four/nickname   {run, token, device, nickname}
+     POST /four/nickname   CLOSED: always 410 (no names in public play)
 
    What this file does, and only this:
    - turns the browser's random device id into a keyed hash (the raw id is
-     never stored), and the caller's address into a daily keyed hash;
+     never stored). The caller's address is never stored;
    - signs each run id so only the device that started a run can write to it;
    - a per-address handbrake (in memory);
    - hands everything else to the database functions four_start,
@@ -32,7 +32,14 @@ function secreto() {
 }
 function hmac(s, txt) { return crypto.createHmac('sha256', s).update(txt).digest('hex'); }
 function hashDevice(s, device) { return hmac(s, 'four:device:' + device); }
-function hashIp(s, ip) { return hmac(s, 'four:ip:' + new Date().toISOString().slice(0, 10) + ':' + ip).slice(0, 32); }
+/* Championship records are deleted after RETENCION_DIAS (sql/four_privacy.sql), checked at most once an hour. */
+const RETENCION_DIAS = 90;
+let ultimaPurga = 0;
+function purgaPeriodica(base) {
+  const ahora = Date.now(); if (ahora - ultimaPurga < 3600 * 1000) return;
+  ultimaPurga = ahora;
+  Promise.resolve(base.rpc('four_purge', { p_days: RETENCION_DIAS })).catch(() => {});
+}
 function firmar(s, run, dh) { return hmac(s, 'four:run:' + run + ':' + dh).slice(0, 43); }
 function igual(a, b) {
   const x = Buffer.from(String(a || '')), y = Buffer.from(String(b || ''));
@@ -78,11 +85,13 @@ module.exports = function montar(app, getBase) {
 
   app.post('/four/start', async (req, res) => {
     const c = previo(req, res); if (!c) return;
-    const client = String(c.b.client || '').replace(/[^A-Za-z0-9 ._-]/g, '').slice(0, 40) || null;
     try {
-      const { data, error } = await c.base.rpc('four_start', { p_device_hash: c.dh, p_ip_hash: hashIp(c.s, ipDe(req)), p_client: client });
+      /* Data minimization (Dec 2026): no network-address code and no client label are stored.
+         The address is used only in memory, to slow down rapid repeat requests. */
+      const { data, error } = await c.base.rpc('four_start', { p_device_hash: c.dh, p_ip_hash: null, p_client: null });
       if (error || !data) return res.status(500).json({ ok: false, error: 'base' });
       if (!data.ok) return res.status(409).json(data);
+      purgaPeriodica(c.base);
       return res.json({ ok: true, run: data.run, token: firmar(c.s, data.run, c.dh), tier: 1 });
     } catch (e) { return res.status(500).json({ ok: false, error: 'base' }); }
   });
@@ -95,11 +104,9 @@ module.exports = function montar(app, getBase) {
     return rpc(c, 'four_station', { p_run: c.b.run, p_device_hash: c.dh, p_station: st, p_score: sc }, res);
   });
 
-  app.post('/four/nickname', async (req, res) => {
-    const c = previo(req, res); if (!c || !delRun(c, res)) return;
-    const nick = String(c.b.nickname || '').slice(0, 40);
-    return rpc(c, 'four_nickname', { p_run: c.b.run, p_device_hash: c.dh, p_nickname: nick }, res);
-  });
+  /* Names are not collected in public play: the route is closed. (The database function and the
+     admin "Remove name" tool stay, so any name already stored can still be removed.) */
+  app.post('/four/nickname', (req, res) => res.status(410).json({ ok: false, error: 'gone' }));
 
   app.get('/four/estado', (req, res) => res.json({ ok: true, on: !!(secreto() && getBase()), tier: 1 }));
 };
